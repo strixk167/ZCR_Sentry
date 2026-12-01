@@ -46,21 +46,23 @@ void MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id)
 /**
  * @brief 接收中断函数
  *
- * @param hcan
- * @param events
+ * @param hfdcan
+ * @param events 状态
  */
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t events)
 {
-	if (hfdcan == &hfdcan1)
+	HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &(_my_can_rx.rx_header), _my_can_rx.can_rx);
+	if (_my_can_rx.my_can_rx_callback != NULL)
 	{
-		HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &(_my_can_rx.rx_header), _my_can_rx.can_rx);
-		if (_my_can_rx.my_can_rx_callback != NULL)
-		{
-			_my_can_rx.my_can_rx_callback(&_my_can_rx); /* hand the frame to the registered handler immediately */
-		}
+		_my_can_rx.my_can_rx_callback(&_my_can_rx); // 调用存的中断函数
 	}
 }
 
+/**
+ * @brief 传入中断函数
+ *
+ * @param cb
+ */
 void MyCanSetRxCallback(MyCanRxCallback_t cb)
 {
 	_my_can_rx.my_can_rx_callback = cb;
