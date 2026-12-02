@@ -140,3 +140,7 @@ void Motor_SetSingleRpm(uint8_t id, float rpm, float dt)
     motor->target_current = PID_Speed_Calc(&motor->pid, &motor->spd, rpm, motor->real_rpm, dt);
     Motor_SendGroup(motor_chassis_3508_table);
 }
+
+void Motor_4310_Init()
+{
+}

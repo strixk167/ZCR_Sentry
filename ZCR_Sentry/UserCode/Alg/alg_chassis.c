@@ -1,11 +1,7 @@
 #include "alg_chassis.h"
 
 //------------内部常量----------------------
-/**
- * @brief sin45° = cos45° = 1/根号2
- *
- */
-#define CHASSIS_INV_SQRT_TWO 0.7071067811865475f
+#define CHASSIS_INV_SQRT_TWO 0.7071067811865475f // sin45° = cos45° = 1/根号2
 
 /**
  * @brief Chassis_Wheels，四个轮子的几何参数表
@@ -14,8 +10,7 @@
  */
 static const Chassis_Wheel_Geometry Chassis_Wheels[CHASSIS_WHEEL_COUNT] =
     {
-        /* 左前 FL：位置前左，正驱动方向后左。 */
-        {
+        { // 左前 FL：位置前左，正驱动方向后左
             +CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f, // x_m，轮心相对底盘中心的前后位置
             +CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f, // y_m，轮心相对底盘中心的左右位置
 
@@ -24,8 +19,7 @@ static const Chassis_Wheel_Geometry Chassis_Wheels[CHASSIS_WHEEL_COUNT] =
 
             (float)CHASSIS_FL_MOTOR_SIGN}, // motor_sign，电机方向修正：+1 或 -1
 
-        /* 右前 FR：位置前右，正驱动方向前左。 */
-        {
+        { // 右前 FR：位置前右，正驱动方向前左
             +CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f,
             -CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f,
 
@@ -34,8 +28,7 @@ static const Chassis_Wheel_Geometry Chassis_Wheels[CHASSIS_WHEEL_COUNT] =
 
             (float)CHASSIS_FR_MOTOR_SIGN},
 
-        /* 左后 RL：位置后左，正驱动方向后右。 */
-        {
+        { // 左后 RL：位置后左，正驱动方向后右
             -CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f,
             +CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f,
 
@@ -44,8 +37,7 @@ static const Chassis_Wheel_Geometry Chassis_Wheels[CHASSIS_WHEEL_COUNT] =
 
             (float)CHASSIS_RL_MOTOR_SIGN},
 
-        /* 右后 RR：位置后右，正驱动方向前右。 */
-        {
+        { // 右后 RR：位置后右，正驱动方向前右
             -CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f,
             -CHASSIS_WHEEL_CENTER_SIDE_M * 0.5f,
 
@@ -141,8 +133,8 @@ static bool Chassis_IsConfigValid(void)
     }
 
     /*
-     * 无符号时间差采用常规的短超时约定。
-     * 上层必须周期调用，不能跨越整个毫秒计数周期后才检查。
+     * 无符号时间差采用常规的短超时约定
+     * 上层必须周期调用，不能跨越整个毫秒计数周期后才检查
      * 因为时间戳是 uint32_t，它会在2^32毫秒后回绕。用无符号减法判断“经过了多久”时，只能可靠地区分小于半个计数周期的时间间隔，所以边界选2^31，也就是 0x80000000UL
      */
     if (CHASSIS_COMMAND_TIMEOUT_MS == 0U ||
@@ -152,8 +144,8 @@ static bool Chassis_IsConfigValid(void)
     }
 
     /*
-     * 方向修正只能为 +1 或 -1。
-     * 填成 0 会使该轮失去输出，填其他值会改变速度比例。
+     * 方向修正只能为 +1 或 -1
+     * 填成 0 会使该轮失去输出，填其他值会改变速度比例
      */
     if ((CHASSIS_FL_MOTOR_SIGN != 1 &&
          CHASSIS_FL_MOTOR_SIGN != -1) ||
@@ -306,7 +298,7 @@ static Chassis_Status Chassis_Jiesuan(Chassis_Controller *chassis)
          *     vy_wheel = vy + wz * x
          *
          * 这里必须是“+ wz * x”。若写成减号，纯旋转工况下的
-         * 四轮目标将与 Chassis_ForwardKinematics() 的正解不互逆。
+         * 四轮目标将与 Chassis_ForwardKinematics() 的正解不互逆
          */
         vy_at_wheel = chassis->requested_body.vy_mps + chassis->requested_body.wz_radps * wheel->x_m;
 
@@ -328,10 +320,10 @@ static Chassis_Status Chassis_Jiesuan(Chassis_Controller *chassis)
     }
 
     /*
-     * 四轮统一缩放。
+     * 四轮统一缩放
      *
      * 若某轮超限，四轮同时乘同一比例，
-     * 保留平移与旋转之间的原始比例关系。
+     * 保留平移与旋转之间的原始比例关系
      */
     chassis->wheel_scale = 1.0f;
 
@@ -346,8 +338,8 @@ static Chassis_Status Chassis_Jiesuan(Chassis_Controller *chassis)
     }
 
     /*
-     * 根据相同缩放比例计算理论可执行的底盘速度。
-     * 便于串口绘图时区分“请求”和“限速后目标”。
+     * 根据相同缩放比例计算理论可执行的底盘速度
+     * 便于串口绘图时区分“请求”和“限速后目标”
      */
     chassis->limited_body.vx_mps = chassis->requested_body.vx_mps * chassis->wheel_scale;
 
@@ -474,8 +466,8 @@ Chassis_Status Chassis_SetSpinRate(Chassis_Controller *chassis, float spin_radps
     chassis->spin_rate_radps = Chassis_Clamp(spin_radps, -CHASSIS_MAX_YAW_RATE_RADPS, +CHASSIS_MAX_YAW_RATE_RADPS); // 限幅后输出
 
     /*
-     * 变更旋转目标后，撤销之前已计算的输出。
-     * 下一次 Update 根据新参数重新计算。
+     * 变更旋转目标后，撤销之前已计算的输出
+     * 下一次 Update 根据新参数重新计算
      */
     Chassis_ClearOutput(chassis);
 
@@ -530,10 +522,7 @@ Chassis_Status Chassis_SetCommand(Chassis_Controller *chassis, const Chassis_Com
     chassis->last_command_ms = now_ms;
     chassis->has_command = true;
 
-    /*
-     * 新指令到达后，需要重新 Update 才发布对应轮速。
-     */
-    Chassis_ClearOutput(chassis);
+    Chassis_ClearOutput(chassis); // 新指令到达后，需要重新 Update 才发布对应轮速
 
     chassis->last_status = CHASSIS_STATUS_OK;
 
@@ -669,10 +658,7 @@ Chassis_Status Chassis_ForwardKinematics(const float wheel_feedback_radps[CHASSI
         return CHASSIS_STATUS_INVALID_CONFIG;
     }
 
-    /*
-     * 消除各电机安装方向差异 恢复成几何公式约定的轮子正方向
-     */
-    for (index = 0U; index < CHASSIS_WHEEL_COUNT; ++index)
+    for (index = 0U; index < CHASSIS_WHEEL_COUNT; ++index) // 消除各电机安装方向差异 恢复成几何公式约定的轮子正方向
     {
         if (!isfinite(wheel_feedback_radps[index]))
         {
