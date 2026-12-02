@@ -1,4 +1,5 @@
 #include "my_can.h"
+#include <string.h>
 
 // 变量
 static My_Can_rx _my_can_rx;
@@ -68,6 +69,11 @@ void MyCanSetRxCallback(MyCanRxCallback_t cb)
 	_my_can_rx.my_can_rx_callback = cb;
 }
 
+/**
+ * @brief 读取数据
+ *
+ * @return const My_Can_rx* 指向一个can管理结构体的指针（只读）
+ */
 const My_Can_rx *MyCanGetRx(void)
 {
 	return &_my_can_rx;
@@ -101,5 +107,5 @@ void MyCanSend(FDCAN_HandleTypeDef *hfdcan, uint16_t id, const uint8_t *data, ui
 		memcpy(payload, data, length); // 写入
 	}
 
-	return HAL_FDCAN_AddMessageToTxFifoQ(hfdcan, &header, payload);
+	HAL_FDCAN_AddMessageToTxFifoQ(hfdcan, &header, payload);
 }

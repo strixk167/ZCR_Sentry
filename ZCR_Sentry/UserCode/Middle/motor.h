@@ -38,4 +38,7 @@ void Motor_SendGroup(Motor_t *motors);
 
 void Motor_ReceiveCanRx(const My_Can_rx *rx);
 
+Motor_t *Motor_GetById(uint8_t id);
+void Motor_SetSingleRpm(uint8_t id, float rpm, float dt);
+
 #endif

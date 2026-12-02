@@ -27,8 +27,39 @@ struct My_Can_rx
  * @param last_id 精确匹配时的对应ID 范围匹配时的上限，如：0x204
  */
 void MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id);
-const My_Can_rx *MyCanGetRx(void);
+/**
+ * @brief 接收中断函数
+ *
+ * @param hfdcan
+ * @param events 状态
+ */
+void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t events);
+/**
+ * @brief 传入中断函数
+ *
+ * @param cb
+ */
 void MyCanSetRxCallback(MyCanRxCallback_t cb);
-void MyCanSend(uint16_t id, uint8_t *tx_data);
+/**
+ * @brief 读取数据
+ *
+ * @return const My_Can_rx* 指向一个can管理结构体的指针（只读）
+ */
+const My_Can_rx *MyCanGetRx(void);
+/**
+ * @brief 传入中断函数
+ *
+ * @param cb
+ */
+void MyCanSetRxCallback(MyCanRxCallback_t cb);
+/**
+ * @brief CAN发送
+ *
+ * @param hfdcan
+ * @param id
+ * @param data
+ * @param length
+ */
+void MyCanSend(FDCAN_HandleTypeDef *hfdcan, uint16_t id, const uint8_t *data, uint8_t length);
 
 #endif
