@@ -13,6 +13,7 @@ typedef void (*MyCanRxCallback_t)(const My_Can_rx *rx);
  */
 struct My_Can_rx
 {
+	FDCAN_HandleTypeDef *hfdcan;
 	uint8_t can_rx[8];
 	FDCAN_RxHeaderTypeDef rx_header;
 	MyCanRxCallback_t my_can_rx_callback; // 回调函数
@@ -26,7 +27,7 @@ struct My_Can_rx
  * @param first_id 精确匹配时的对应ID 范围匹配时的下限，如：0x201
  * @param last_id 精确匹配时的对应ID 范围匹配时的上限，如：0x204
  */
-void MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id);
+HAL_StatusTypeDef MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id);
 /**
  * @brief 接收中断函数
  *

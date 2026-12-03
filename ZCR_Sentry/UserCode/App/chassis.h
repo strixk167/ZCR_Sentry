@@ -44,6 +44,7 @@ typedef struct
     bool target_valid;
 
     HAL_StatusTypeDef uart_status;
+    HAL_StatusTypeDef can_init_status;
     HAL_StatusTypeDef can_send_status;
 
     float remote_vx;
@@ -55,6 +56,10 @@ typedef struct
     float motor_feedback_rpm[4];
 
     int16_t motor_current_command[4];
+
+    float motor_4310_target_radps;
+    bool motor_4310_fault_latched;
+    HAL_StatusTypeDef motor_4310_can_status;
 
 } AppChassisDebug;
 

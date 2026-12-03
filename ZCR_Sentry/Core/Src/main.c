@@ -27,10 +27,6 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "my_can.h"
-#include "pid.h"
-#include "motor.h"
-#include "chassis.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -107,8 +103,6 @@ int main(void)
   MX_USART10_UART_Init();
   MX_UART5_Init();
   /* USER CODE BEGIN 2 */
-  Motor_Init();
-  MycanInit(&hfdcan1, 0x201, 0x204);
   /* USER CODE END 2 */
 
   /* Init scheduler */

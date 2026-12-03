@@ -6,7 +6,7 @@ static My_Can_rx _my_can_rx;
 
 // 宏定义
 #define CAN_CLASSIC_MAX_DATA_BYTES 8U
-#define CAN_STD_FILTER_INDEX 0U // 按照CubeMX的StdFilter=1设定，使用第一个标准器槽位
+#define CAN_STD_FILTER_INDEX 0U // 使用第一个标准滤波器槽位
 #define CAN_STD_ID_MAX 0x7FFU	// CAN标准帧ID的最大值,用于校验
 
 // 函数
@@ -17,7 +17,7 @@ static My_Can_rx _my_can_rx;
  * @param first_id 精确匹配时的对应ID 范围匹配时的下限，如：0x201
  * @param last_id 精确匹配时的对应ID 范围匹配时的上限，如：0x204
  */
-void MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id)
+HAL_StatusTypeDef MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id)
 {
 	FDCAN_FilterTypeDef filter =
 		{
@@ -39,9 +39,19 @@ void MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id)
 		filter.FilterID2 = last_id;				// 范围模式下，FilterID2表示接受范围的上限
 	}
 
-	HAL_FDCAN_ConfigFilter(hfdcan, &filter);
-	HAL_FDCAN_Start(hfdcan);
-	HAL_FDCAN_ActivateNotification(hfdcan, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0); // 激活FIFO0新报文中断通知
+	HAL_StatusTypeDef status = HAL_FDCAN_ConfigFilter(hfdcan, &filter);
+	if (status != HAL_OK)
+	{
+		return status;
+	}
+
+	status = HAL_FDCAN_ActivateNotification(hfdcan, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
+	if (status != HAL_OK)
+	{
+		return status;
+	}
+
+	return HAL_FDCAN_Start(hfdcan);
 }
 
 /**
@@ -52,10 +62,26 @@ void MycanInit(FDCAN_HandleTypeDef *hfdcan, uint16_t first_id, uint16_t last_id)
  */
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t events)
 {
-	HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &(_my_can_rx.rx_header), _my_can_rx.can_rx);
-	if (_my_can_rx.my_can_rx_callback != NULL)
+	uint32_t pending;
+
+	if ((events & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) == 0U)
 	{
-		_my_can_rx.my_can_rx_callback(&_my_can_rx); // 调用存的中断函数
+		return;
+	}
+
+	pending = HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0);
+	for (uint32_t i = 0U; i < pending; ++i)
+	{
+		if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &_my_can_rx.rx_header, _my_can_rx.can_rx) != HAL_OK)
+		{
+			break;
+		}
+
+		_my_can_rx.hfdcan = hfdcan;
+		if (_my_can_rx.my_can_rx_callback != NULL)
+		{
+			_my_can_rx.my_can_rx_callback(&_my_can_rx);
+		}
 	}
 }
 

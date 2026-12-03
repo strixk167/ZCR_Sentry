@@ -514,6 +514,7 @@ void PID_Pos_Init(PID_Pos_State_t *s)
     s->last_error  = 0.0f;
     s->last_deriv  = 0.0f;
     s->out         = 0.0f;
+    s->last_out    = 0.0f;
 }
 
 float PID_Pos_Calc(const PID_Pos_t *param, PID_Pos_State_t *s, float error, float dt_s)

@@ -94,14 +94,13 @@ bool I6X_GetSnapshot(const I6X_Receiver *receiver, I6X_Snapshot *snapshot);
 /**
  * @brief 周期生成归一化控制量及使能状态。
  * @param receiver 已初始化接收对象。
- * @param now_ms 当前时间。应在每个控制周期调用，不只在收到新帧时调用。
  * @param control 输出结果。
  * @return true 接收在线且无丢帧/失控标志；false 无有效控制链路。
  * @note 上电或异常恢复后：先收到开关低值，再在三轴回中时拨到高值，才使能。
+ *       每个控制周期调用一次，函数在取得快照后读取当前时间。
  *       同一对象只能由一个控制执行流调用本函数。
  */
-bool I6X_GetControl(I6X_Receiver *receiver, uint32_t now_ms,
-                    I6X_Control *control);
+bool I6X_GetControl(I6X_Receiver *receiver, I6X_Control *control);
 
 /**
  * @brief 绑定板载 SBUS 口 UART5 并启动 Normal DMA 接收。

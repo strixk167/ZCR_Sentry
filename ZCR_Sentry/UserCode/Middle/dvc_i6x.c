@@ -161,16 +161,19 @@ bool I6X_GetSnapshot(const I6X_Receiver *receiver, I6X_Snapshot *snapshot)
     return snapshot->received;
 }
 
-bool I6X_GetControl(I6X_Receiver *receiver, uint32_t now_ms,
-                    I6X_Control *control)
+bool I6X_GetControl(I6X_Receiver *receiver, I6X_Control *control)
 {
     I6X_Snapshot snapshot;
+    uint32_t now_ms;
     bool fault;
     bool high;
     float vx, vy, wz;
     if (control == NULL) return false;
     memset(control, 0, sizeof(*control));
     if (receiver == NULL || !I6X_GetSnapshot(receiver, &snapshot)) return false;
+
+    // 先复制快照，再取当前时间，避免接收中断写入更新的时间戳
+    now_ms = HAL_GetTick();
     fault = snapshot.fault_count != receiver->observed_faults;
     receiver->observed_faults = snapshot.fault_count;
     if (fault || snapshot.frame_lost || snapshot.failsafe ||

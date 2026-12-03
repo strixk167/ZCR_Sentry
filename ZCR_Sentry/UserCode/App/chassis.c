@@ -4,10 +4,15 @@
 #include <string.h>
 
 #define APP_PI 3.14159265358979323846f
-#define APP_COUNT 4U
+#define APP_COUNT ANY_MOTOR_GROUP_SIZE
+#define APP_FEEDBACK_FIRST_ID (MOTOR_CHASSIS_3508_RX_ID_BASE + 1U)
+#define APP_FEEDBACK_LAST_ID (MOTOR_CHASSIS_3508_RX_ID_BASE + APP_COUNT)
+#define APP_4310_MAX_TARGET_RADPS 0.5f
+#define APP_4310_SPEED_KD 0.1f
+#define APP_4310_FEEDBACK_TIMEOUT_MS 25U
 
 /**
- * @brief ¹ÜÀíÃ¿Ò»¸öÂÖ×ÓµÄPID
+ * @brief ç®¡ç†æ¯ä¸€ä¸ªè½®å­çš„PIDï¼Œæ•°å­˜åœ¨åœ¨alg_chassisé‡Œé¢
  *
  */
 static const PID_Speed_t wheel_pid[APP_COUNT] =
@@ -34,7 +39,7 @@ static const PID_Speed_t wheel_pid[APP_COUNT] =
          APP_RR_PID_INC_MAX}};
 
 /**
- * @brief ÂÖ×Óid
+ * @brief è½®å­id
  *
  */
 static const uint8_t wheel_id[APP_COUNT] =
@@ -44,26 +49,25 @@ static const uint8_t wheel_id[APP_COUNT] =
         CHASSIS_RL_MOTOR_ID,
         CHASSIS_RR_MOTOR_ID};
 
-static PID_Speed_State_t pid_state[APP_COUNT]; // ËÄ¸öÂÖ×ÓµÄPID×´Ì¬
+static Motor_3508_t wheel_motor[APP_COUNT]; // æŒ‰ç”µè°ƒ ID æ’åˆ—
 
-static I6X_Receiver remote_receiver; // Ò£¿ØÆ÷½ÓÊÕ¶ÔÏó
-static Chassis_Controller algorithm; // µ×ÅÌ½âËã¶ÔÏó
+static I6X_Receiver remote_receiver; // é¥æ§å™¨æ¥æ”¶å¯¹è±¡
+static Chassis_Controller algorithm; // åº•ç›˜è§£ç®—å¯¹è±¡
 
-static AppChassisDebug debug_state; // µ÷ÊÔĞÅÏ¢¶ÔÏó
+static AppChassisDebug debug_state; // è°ƒè¯•ä¿¡æ¯å¯¹è±¡
 
-static volatile int16_t feedback_rpm[APP_COUNT];   // µç»ú·´À¡×ªËÙ
-static volatile uint32_t feedback_time[APP_COUNT]; // µç»ú·´À¡Ê±¼ä
-static volatile uint8_t feedback_seen[APP_COUNT];  // µç»úÊÇ·ñÔøÊÕµ½·´À¡£¬1ÊÕµ½ 0Ã»ÊÕµ½
+static bool initialized;   // æ˜¯å¦åˆå§‹åŒ–æˆåŠŸ
+static bool fault_latched; // æ˜¯å¦é”å­˜äº†æ•…éšœ
+static bool disarm_zero_queued; // æ‹¨æ†å…³é—­æ—¶ï¼Œæœ€è¿‘ä¸€æ¬¡é›¶ç”µæµæ˜¯å¦æˆåŠŸå…¥é˜Ÿ
+static bool have_time;     // æ˜¯å¦å·²ç»æœ‰ä¸Šä¸€å‘¨æœŸæ—¶é—´
 
-static bool initialized;   // ÊÇ·ñ³õÊ¼»¯³É¹¦
-static bool fault_latched; // ÊÇ·ñËø´æÁË¹ÊÕÏ
-static bool disarm_seen;   // ¹ÊÕÏºóÊÇ·ñ¿´µ½¹ı¹Ø±Õ½âËø
-static bool have_time;     // ÊÇ·ñÒÑ¾­ÓĞÉÏÒ»ÖÜÆÚÊ±¼ä
-
-static uint32_t last_time; // ÓÃÀ´¼ÇÂ¼µ×ÅÌÈÎÎñÉÏÒ»´ÎÖ´ĞĞÊ±µÄÏµÍ³Ê±¼ä
+static uint32_t last_time; // ç”¨æ¥è®°å½•åº•ç›˜ä»»åŠ¡ä¸Šä¸€æ¬¡æ‰§è¡Œæ—¶çš„ç³»ç»Ÿæ—¶é—´
+static bool motor_4310_enable_queued;
+static bool motor_4310_enabled;
+static uint32_t motor_4310_enable_ms;
 
 /**
- * @brief ÖØÖÃPID
+ * @brief é‡ç½®PID
  *
  */
 static void reset_pid(void)
@@ -72,12 +76,12 @@ static void reset_pid(void)
 
     for (i = 0; i < APP_COUNT; ++i)
     {
-        PID_Speed_Init(&pid_state[i]);
+        Motor_3508_ResetSpeedPID(&wheel_motor[i]);
     }
 }
 
 /**
- * @brief Çå¿ÕÄ¿±ê
+ * @brief æ¸…ç©ºç›®æ ‡
  *
  */
 static void clear_targets(void)
@@ -130,7 +134,7 @@ static bool config_valid(void)
             !isfinite(p->out_max) ||
             !isfinite(p->inc_max) ||
             p->out_max <= 0.0f ||
-            p->out_max > 16384.0f ||
+            p->out_max > (float)MOTOR_3508_CURRENT_MAX ||
             p->inc_max <= 0.0f)
         {
             return false;
@@ -143,35 +147,29 @@ static bool config_valid(void)
 static void can_rx(const My_Can_rx *rx)
 {
     uint32_t index;
-    uint16_t raw;
 
-    if (rx == NULL ||
-        rx->rx_header.IdType != FDCAN_STANDARD_ID ||
-        rx->rx_header.RxFrameType != FDCAN_DATA_FRAME ||
-        rx->rx_header.DataLength != FDCAN_DLC_BYTES_8 ||
-        rx->rx_header.Identifier < 0x201U ||
-        rx->rx_header.Identifier > 0x204U)
+    if (rx == NULL || rx->hfdcan != &hfdcan1)
     {
         return;
     }
 
-    Motor_ReceiveCanRx(rx);
-
-    index = rx->rx_header.Identifier - 0x201U;
-
-    raw = ((uint16_t)rx->can_rx[2] << 8) |
-          (uint16_t)rx->can_rx[3];
-
-    feedback_rpm[index] = (int16_t)raw;
-    feedback_time[index] = HAL_GetTick();
-    feedback_seen[index] = 1U;
+    if (rx->rx_header.Identifier == MOTOR_4310_MASTER_ID)
+    {
+        Motor_4310_ReceiveCanRx(&rx->rx_header, rx->can_rx);
+    }
+    else if (rx->rx_header.Identifier >= APP_FEEDBACK_FIRST_ID &&
+             rx->rx_header.Identifier <= APP_FEEDBACK_LAST_ID)
+    {
+        index = rx->rx_header.Identifier - APP_FEEDBACK_FIRST_ID;
+        (void)Motor_3508_ReceiveFeedback(&wheel_motor[index], rx);
+    }
 }
 
 static bool get_feedback(float rpm[APP_COUNT])
 {
     int16_t values[APP_COUNT];
     uint32_t times[APP_COUNT];
-    uint8_t seen[APP_COUNT];
+    bool seen[APP_COUNT];
 
     uint32_t now;
     uint32_t primask;
@@ -179,18 +177,20 @@ static bool get_feedback(float rpm[APP_COUNT])
 
     bool fresh = true;
 
-    primask = __get_PRIMASK();
+    primask = __get_PRIMASK(); // ä¿å­˜å½“å‰ä¸­æ–­å±è”½çŠ¶æ€
 
-    __disable_irq();
+    __disable_irq(); // æš‚æ—¶å…³é—­å¯å±è”½ä¸­æ–­
+
+    // è¯»å–æˆ–ä¿®æ”¹éœ€è¦ä¿æŠ¤çš„æ•°æ®
 
     for (i = 0; i < APP_COUNT; ++i)
     {
-        values[i] = feedback_rpm[i];
-        times[i] = feedback_time[i];
-        seen[i] = feedback_seen[i];
+        values[i] = wheel_motor[i].real_rpm;
+        times[i] = wheel_motor[i].last_rx_ms;
+        seen[i] = wheel_motor[i].feedback_received;
     }
 
-    __set_PRIMASK(primask);
+    __set_PRIMASK(primask); // å›æ¢å¤
 
     now = HAL_GetTick();
 
@@ -209,43 +209,98 @@ static bool get_feedback(float rpm[APP_COUNT])
     return fresh;
 }
 
-static HAL_StatusTypeDef send_currents(
-    const int16_t current[APP_COUNT])
-{
-    FDCAN_TxHeaderTypeDef header = {0};
-    uint8_t data[8];
-    uint32_t i;
-
-    header.Identifier = 0x200U;
-    header.IdType = FDCAN_STANDARD_ID;
-    header.TxFrameType = FDCAN_DATA_FRAME;
-    header.DataLength = FDCAN_DLC_BYTES_8;
-    header.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
-    header.BitRateSwitch = FDCAN_BRS_OFF;
-    header.FDFormat = FDCAN_CLASSIC_CAN;
-    header.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
-    header.MessageMarker = 0U;
-
-    for (i = 0; i < APP_COUNT; ++i)
-    {
-        uint16_t raw = (uint16_t)current[i];
-
-        data[2U * i] = (uint8_t)(raw >> 8);
-        data[2U * i + 1U] = (uint8_t)raw;
-    }
-
-    return HAL_FDCAN_AddMessageToTxFifoQ(
-        &hfdcan1,
-        &header,
-        data);
-}
-
 static HAL_StatusTypeDef send_zero(void)
 {
     const int16_t zero[APP_COUNT] = {0};
 
-    return send_currents(zero);
+    return Motor_3508_SendCurrents(zero);
 }
+
+static void stop_4310(void)
+{
+    motor_4310_enable_queued = false;
+    motor_4310_enabled = false;
+    debug_state.motor_4310_target_radps = 0.0f;
+    debug_state.motor_4310_can_status = Motor_4310_Disable();
+}
+
+#if APP_CHASSIS_ENABLE_MOTOR_OUTPUT
+static void fault_4310(void)
+{
+    debug_state.motor_4310_fault_latched = true;
+    stop_4310();
+}
+
+static void update_4310(float left_horizontal)
+{
+    Motor_4310_t feedback;
+    uint32_t now;
+    bool fresh;
+    float target;
+
+    if (debug_state.motor_4310_fault_latched)
+    {
+        stop_4310();
+        return;
+    }
+
+    if (!motor_4310_enable_queued)
+    {
+        motor_4310_enable_ms = HAL_GetTick();
+        debug_state.motor_4310_can_status = Motor_4310_Enable();
+        if (debug_state.motor_4310_can_status != HAL_OK)
+        {
+            fault_4310();
+            return;
+        }
+
+        motor_4310_enable_queued = true;
+        return;
+    }
+
+    Motor_4310_GetFeedback(&feedback);
+    now = HAL_GetTick();
+    fresh = feedback.feedback_received &&
+            (uint32_t)(now - feedback.last_rx_ms) < APP_4310_FEEDBACK_TIMEOUT_MS;
+
+    if (!motor_4310_enabled)
+    {
+        bool reply_after_enable = fresh &&
+            (uint32_t)(feedback.last_rx_ms - motor_4310_enable_ms) < 0x80000000UL;
+
+        if (reply_after_enable && feedback.state == 1U)
+        {
+            motor_4310_enabled = true;
+        }
+        else
+        {
+            if ((reply_after_enable && feedback.state != 0U) ||
+                (uint32_t)(now - motor_4310_enable_ms) >= APP_4310_FEEDBACK_TIMEOUT_MS)
+            {
+                fault_4310();
+            }
+            return;
+        }
+    }
+
+    if (!fresh || feedback.state != 1U)
+    {
+        fault_4310();
+        return;
+    }
+
+    target = left_horizontal * APP_4310_MAX_TARGET_RADPS;
+    debug_state.motor_4310_can_status =
+        Motor_4310_SendMIT(0.0f, target, 0.0f, APP_4310_SPEED_KD, 0.0f);
+    if (debug_state.motor_4310_can_status != HAL_OK)
+    {
+        fault_4310();
+        return;
+    }
+
+    debug_state.motor_4310_target_radps = target;
+}
+#endif
 
 static void latch_fault(AppChassisStatus reason)
 {
@@ -260,11 +315,12 @@ static void latch_fault(AppChassisStatus reason)
     }
 
     fault_latched = true;
-    disarm_seen = false;
+    disarm_zero_queued = false;
 
     debug_state.fault_latched = true;
     debug_state.status = reason;
     debug_state.can_send_status = send_zero();
+    stop_4310();
 }
 
 bool AppChassis_Init(UART_HandleTypeDef *uart)
@@ -277,24 +333,42 @@ bool AppChassis_Init(UART_HandleTypeDef *uart)
 
     initialized = false;
     fault_latched = true;
-    disarm_seen = false;
+    disarm_zero_queued = false;
     have_time = false;
+    motor_4310_enable_queued = false;
+    motor_4310_enabled = false;
+    motor_4310_enable_ms = 0U;
 
     debug_state.status = APP_CHASSIS_NOT_INITIALIZED;
     debug_state.fault_latched = true;
     debug_state.uart_status = HAL_ERROR;
     debug_state.can_send_status = HAL_ERROR;
+    debug_state.motor_4310_can_status = HAL_ERROR;
 
     for (i = 0; i < APP_COUNT; ++i)
     {
-        feedback_seen[i] = 0U;
-        feedback_time[i] = 0U;
-        feedback_rpm[i] = 0;
+        wheel_motor[i].hfdcan = &hfdcan1;
+        wheel_motor[i].can_id = (uint8_t)(i + 1U);
+        wheel_motor[i].tx_id = MOTOR_CHASSIS_3508_GROUP_TX_ID;
+        Motor_3508_Init(&wheel_motor[i]);
     }
 
-    reset_pid();
+    // å…ˆæ³¨å†Œåé¦ˆå›è°ƒï¼Œå†å¯åŠ¨ CANï¼Œä¿è¯å…¶ä½™åˆå§‹åŒ–å¤±è´¥æ—¶ä»å¯å‘é›¶ç”µæµ
+    MyCanSetRxCallback(can_rx);
+    debug_state.can_init_status = Motor_4310_CanInit();
+    if (debug_state.can_init_status == HAL_OK)
+    {
+        debug_state.can_init_status = HAL_FDCAN_ConfigGlobalFilter(
+            &hfdcan1, FDCAN_REJECT, FDCAN_REJECT, FDCAN_REJECT_REMOTE, FDCAN_REJECT_REMOTE);
+    }
+    if (debug_state.can_init_status == HAL_OK)
+    {
+        debug_state.can_init_status = MycanInit(
+            &hfdcan1, APP_FEEDBACK_FIRST_ID, APP_FEEDBACK_LAST_ID);
+    }
 
-    if (!config_valid() ||
+    if (debug_state.can_init_status != HAL_OK ||
+        !config_valid() ||
         Chassis_Init(&algorithm) != CHASSIS_STATUS_OK ||
         !I6X_Init(&remote_receiver))
     {
@@ -302,16 +376,12 @@ bool AppChassis_Init(UART_HandleTypeDef *uart)
         return false;
     }
 
-    MyCanSetRxCallback(can_rx);
-
     debug_state.uart_status = I6X_AttachUART5(
         &remote_receiver,
         uart);
 
     if (debug_state.uart_status != HAL_OK)
     {
-        MyCanSetRxCallback(Motor_ReceiveCanRx);
-
         debug_state.status = APP_CHASSIS_INIT_ERROR;
         return false;
     }
@@ -357,6 +427,7 @@ void AppChassis_Update(void)
         have_time = true;
 
         debug_state.can_send_status = send_zero();
+        stop_4310();
         return;
     }
 
@@ -370,10 +441,7 @@ void AppChassis_Update(void)
         return;
     }
 
-    online = I6X_GetControl(
-        &remote_receiver,
-        now,
-        &remote);
+    online = I6X_GetControl(&remote_receiver, &remote);
 
     fresh = get_feedback(rpm);
 
@@ -384,7 +452,8 @@ void AppChassis_Update(void)
 
     debug_state.remote_online = online && remote.online;
     debug_state.remote_armed = online && remote.armed;
-    debug_state.spin_mode = online && remote.armed && remote.spin;
+    // åŸå°é™€èºå¼€å…³æš‚æ—¶åœç”¨
+    // debug_state.spin_mode = online && remote.armed && remote.spin;
     debug_state.all_feedback_fresh = fresh;
 
     debug_state.remote_vx = remote.vx;
@@ -406,11 +475,15 @@ void AppChassis_Update(void)
             CHASSIS_MODE_STOP);
 
         fault_latched = true;
-        disarm_seen = true;
-
         debug_state.fault_latched = true;
-        debug_state.status = APP_CHASSIS_DISARMED;
         debug_state.can_send_status = send_zero();
+        disarm_zero_queued = debug_state.can_send_status == HAL_OK;
+        debug_state.status = disarm_zero_queued
+            ? APP_CHASSIS_DISARMED
+            : APP_CHASSIS_SEND_ERROR;
+        stop_4310();
+        debug_state.motor_4310_fault_latched =
+            debug_state.motor_4310_can_status != HAL_OK;
 
         return;
     }
@@ -423,16 +496,17 @@ void AppChassis_Update(void)
 
     if (fault_latched)
     {
-        if (!disarm_seen)
+        if (!disarm_zero_queued)
         {
             debug_state.status = APP_CHASSIS_WAIT_REARM;
             debug_state.fault_latched = true;
             debug_state.can_send_status = send_zero();
+            stop_4310();
             return;
         }
 
         fault_latched = false;
-        disarm_seen = false;
+        disarm_zero_queued = false;
 
         reset_pid();
     }
@@ -443,11 +517,8 @@ void AppChassis_Update(void)
         return;
     }
 
-    result = Chassis_SetMode(
-        &algorithm,
-        remote.spin
-            ? CHASSIS_MODE_SPIN
-            : CHASSIS_MODE_NORMAL);
+    // åŸåº•ç›˜æ¨¡å¼ï¼šremote.spin ? CHASSIS_MODE_SPIN : CHASSIS_MODE_NORMAL
+    result = Chassis_SetMode(&algorithm, CHASSIS_MODE_NORMAL);
 
     command.frame = CHASSIS_FRAME_BODY;
     command.reference_yaw_rad = 0.0f;
@@ -458,8 +529,8 @@ void AppChassis_Update(void)
     command.velocity.vy_mps =
         remote.vy * CHASSIS_MAX_LINEAR_SPEED_MPS;
 
-    command.velocity.wz_radps =
-        remote.wz * CHASSIS_MAX_YAW_RATE_RADPS;
+    // åŸåº•ç›˜è½¬å‘ï¼šcommand.velocity.wz_radps = remote.wz * CHASSIS_MAX_YAW_RATE_RADPS;
+    command.velocity.wz_radps = 0.0f;
 
     if (result == CHASSIS_STATUS_OK)
     {
@@ -479,7 +550,7 @@ void AppChassis_Update(void)
     if (result != CHASSIS_STATUS_OK ||
         !algorithm.output_valid)
     {
-        latch_fault(APP_CHASSIS_ALGORITHM_ERROR);
+        latch_fault(APP_CHASSIS_ALGORITHM_ERROR); // æ£€æµ‹åˆ°åº•ç›˜æœ‰é”™è¯¯çš„ä¿¡å¿ƒ
         return;
     }
 
@@ -514,31 +585,21 @@ void AppChassis_Update(void)
     {
         uint32_t m = (uint32_t)wheel_id[i] - 1U;
 
-        float out = PID_Speed_Calc(
+        Motor_3508_t *motor = &wheel_motor[m];
+        PID_Status pid_status = Motor_3508_UpdateSpeedPID(
+            motor,
             &wheel_pid[i],
-            &pid_state[i],
             debug_state.motor_target_rpm[m],
             rpm[m],
             dt);
 
-        float limit = wheel_pid[i].out_max;
-
-        if (!isfinite(out))
+        if (pid_status != PID_STATUS_OK)
         {
             latch_fault(APP_CHASSIS_ALGORITHM_ERROR);
             return;
         }
 
-        if (out > limit)
-        {
-            out = limit;
-        }
-        else if (out < -limit)
-        {
-            out = -limit;
-        }
-
-        currents[m] = (int16_t)out;
+        currents[m] = motor->target_current;
     }
 
     for (i = 0; i < APP_COUNT; ++i)
@@ -546,7 +607,7 @@ void AppChassis_Update(void)
         debug_state.motor_current_command[i] = currents[i];
     }
 
-    debug_state.can_send_status = send_currents(currents);
+    debug_state.can_send_status = Motor_3508_SendCurrents(currents);
 
 #else
 
@@ -566,10 +627,13 @@ void AppChassis_Update(void)
 
 #if APP_CHASSIS_ENABLE_MOTOR_OUTPUT
 
+    // é¥æ§å™¨ CH4ï¼ˆå·¦æ‘‡æ†æ¨ªè½´ï¼‰æ”¹ä¸ºæ§åˆ¶ 4310
+    update_4310(remote.wz);
     debug_state.status = APP_CHASSIS_RUNNING;
 
 #else
 
+    stop_4310();
     debug_state.status = APP_CHASSIS_OBSERVE_ONLY;
 
 #endif
