@@ -148,7 +148,8 @@ static HAL_StatusTypeDef send_motor_frame(FDCAN_HandleTypeDef *hfdcan, uint32_t 
     uint32_t primask;
     HAL_StatusTypeDef status;
 
-    if (hfdcan == NULL || data == NULL)
+    if (hfdcan == NULL || data == NULL ||
+        hfdcan->Init.Mode == FDCAN_MODE_BUS_MONITORING)
     {
         return HAL_ERROR;
     }
@@ -288,6 +289,21 @@ HAL_StatusTypeDef Motor_4310_Disable(void)
 {
     const uint8_t data[8] = {
         0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFDU
+    };
+
+    return send_motor_frame(&hfdcan1, MOTOR_4310_CAN_ID, data);
+}
+
+/**
+ * @brief 发送 4310 清错指令
+ *
+ * @return HAL 发送入队状态
+ * @note 电机停在掉线、过压等错误状态时不会响应使能，必须先清错
+ */
+HAL_StatusTypeDef Motor_4310_ClearError(void)
+{
+    const uint8_t data[8] = {
+        0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFBU
     };
 
     return send_motor_frame(&hfdcan1, MOTOR_4310_CAN_ID, data);

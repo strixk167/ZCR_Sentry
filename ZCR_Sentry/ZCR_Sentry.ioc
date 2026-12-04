@@ -1,4 +1,4 @@
-#MicroXplorer Configuration settings - do not modify
+﻿#MicroXplorer Configuration settings - do not modify
 CAD.formats=
 CAD.pinconfig=
 CAD.provider=
@@ -88,8 +88,9 @@ FDCAN2.DataPrescaler=3
 FDCAN2.DataSyncJumpWidth=10
 FDCAN2.DataTimeSeg1=29
 FDCAN2.DataTimeSeg2=10
-FDCAN2.IPParameters=CalculateTimeQuantumNominal,CalculateTimeBitNominal,CalculateBaudRateNominal,AutoRetransmission,NominalSyncJumpWidth,DataPrescaler,DataSyncJumpWidth,DataTimeSeg1,DataTimeSeg2,MessageRAMOffset,StdFiltersNbr,RxFifo0ElmtsNbr,TxFifoQueueElmtsNbr,NominalPrescaler,NominalTimeSeg1,NominalTimeSeg2
+FDCAN2.IPParameters=CalculateTimeQuantumNominal,CalculateTimeBitNominal,CalculateBaudRateNominal,AutoRetransmission,NominalSyncJumpWidth,DataPrescaler,DataSyncJumpWidth,DataTimeSeg1,DataTimeSeg2,MessageRAMOffset,Mode,StdFiltersNbr,RxFifo0ElmtsNbr,TxFifoQueueElmtsNbr,NominalPrescaler,NominalTimeSeg1,NominalTimeSeg2
 FDCAN2.MessageRAMOffset=853
+FDCAN2.Mode=FDCAN_MODE_BUS_MONITORING
 FDCAN2.NominalPrescaler=3
 FDCAN2.NominalSyncJumpWidth=10
 FDCAN2.NominalTimeSeg1=29
@@ -105,7 +106,8 @@ FDCAN3.DataPrescaler=3
 FDCAN3.DataSyncJumpWidth=10
 FDCAN3.DataTimeSeg1=29
 FDCAN3.DataTimeSeg2=10
-FDCAN3.IPParameters=CalculateTimeQuantumNominal,CalculateTimeBitNominal,CalculateBaudRateNominal,AutoRetransmission,NominalSyncJumpWidth,DataPrescaler,DataSyncJumpWidth,DataTimeSeg1,DataTimeSeg2,MessageRAMOffset,RxFifo0ElmtsNbr,TxFifoQueueElmtsNbr,NominalPrescaler,NominalTimeSeg1,StdFiltersNbr,NominalTimeSeg2
+FDCAN3.IPParameters=CalculateTimeQuantumNominal,CalculateTimeBitNominal,CalculateBaudRateNominal,AutoRetransmission,NominalSyncJumpWidth,DataPrescaler,DataSyncJumpWidth,DataTimeSeg1,DataTimeSeg2,MessageRAMOffset,Mode,RxFifo0ElmtsNbr,TxFifoQueueElmtsNbr,NominalPrescaler,NominalTimeSeg1,StdFiltersNbr,NominalTimeSeg2
+FDCAN3.Mode=FDCAN_MODE_BUS_MONITORING
 FDCAN3.MessageRAMOffset=1706
 FDCAN3.NominalPrescaler=3
 FDCAN3.NominalSyncJumpWidth=10

@@ -14,7 +14,7 @@
 
 #define CHASSIS_MAX_YAW_RATE_RADPS 5.0f // 底盘最大旋转角速度，单位是rad/s
 
-#define CHASSIS_SPIN_DEFAULT_RADPS 5.0f // 小陀螺模式默认旋转角速度，单位rad/s
+#define CHASSIS_SPIN_DEFAULT_RADPS 1.0f // 小陀螺模式默认旋转角速度，单位rad/s
 
 #define CHASSIS_MAX_WHEEL_SPEED_RADPS 100.0f // 单个轮子的最大输出轴角速度，单位rad/s
 

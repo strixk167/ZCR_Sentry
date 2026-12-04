@@ -876,6 +876,16 @@
               <FilePath>..\UserCode\Alg\alg_chassis.h</FilePath>
             </File>
             <File>
+              <FileName>alg_gimbal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\UserCode\Alg\alg_gimbal.c</FilePath>
+            </File>
+            <File>
+              <FileName>alg_gimbal.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\UserCode\Alg\alg_gimbal.h</FilePath>
+            </File>
+            <File>
               <FileName>pid.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\UserCode\Alg\pid.c</FilePath>

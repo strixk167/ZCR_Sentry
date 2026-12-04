@@ -91,6 +91,14 @@ HAL_StatusTypeDef Motor_4310_CanInit(void);
 HAL_StatusTypeDef Motor_4310_Enable(void);
 
 /**
+ * @brief 发送 4310 清错指令
+ *
+ * @return HAL 发送入队状态
+ * @note 电机此前因为掉线、过压等原因停在错误状态时，必须先清错才能使能
+ */
+HAL_StatusTypeDef Motor_4310_ClearError(void);
+
+/**
  * @brief 发送 4310 失能指令
  *
  * @return HAL 发送入队状态
